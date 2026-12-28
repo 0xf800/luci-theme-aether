@@ -71,6 +71,53 @@ return baseclass.extend({
 
 	load, store, rgb, css,
 
+	/* a small "i" that shows its notes on hover, and stays open when clicked */
+	help(label, notes) {
+		const btn = E('button', {
+			'type': 'button', 'aria-label': label, 'aria-expanded': 'false',
+			'click': (ev) => {
+				const on = btn.getAttribute('aria-expanded') != 'true';
+
+				ev.stopPropagation();
+				btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+
+				if (!on)
+					btn.blur();
+			}
+		}, [ 'i' ]);
+		const shut = () => btn.setAttribute('aria-expanded', 'false');
+
+		document.addEventListener('click', shut);
+		document.addEventListener('keydown', (ev) => { if (ev.key == 'Escape') shut(); });
+
+		return E('span', { 'class': 'ae-help' }, [ btn, E('div', { 'role': 'note', 'click': (ev) => ev.stopPropagation() },
+			notes.flatMap(([ head, text ]) => [ E('strong', {}, [ head ]), E('p', {}, Array.isArray(text) ? text : [ text ]) ])) ]);
+	},
+
+	/* a labelled bar; parts are [ percent, colour name ] */
+	row(name, parts, text, pick) {
+		return E(pick ? 'button' : 'div', pick ? { 'type': 'button', 'click': pick } : {}, [
+			E('span', {}, [ name ]),
+			E('div', { 'class': 'ae-bar' }, parts.map((p) => E('i', { 'style': 'width:%.1f%%;background:%s'.format(p[0], css(p[1])) }))),
+			E('em', {}, [ text ])
+		]);
+	},
+
+	/* every Wi-Fi network the router runs */
+	accessPoints(wifi) {
+		const out = [];
+
+		for (const r in wifi)
+			for (const i of (wifi[r].interfaces || []))
+				if (i.ifname)
+					out.push({
+						radio: r, dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname,
+						mhz: i.iwinfo?.frequency, channel: wifi[r].iwinfo?.channel, htmode: wifi[r].config?.htmode, noise: i.iwinfo?.noise
+					});
+
+		return out;
+	},
+
 	/* Underlying physical port for a WAN interface (e.g. sfp1.200 -> sfp1,
 	 * pppoe-wan -> sfp1.200 -> sfp1). Hardware flow offloading (PPE) updates
 	 * counters on the physical port while bypassing VLAN/PPP sub-interfaces.

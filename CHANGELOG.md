@@ -3,6 +3,12 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.8
+
+- The suggested channel moved from Realtime Graphs > Wireless to
+  Status > Channel Analysis, next to the scan it goes with. The Wireless graphs
+  no longer scan for other networks in the background.
+
 ## 0.6.7
 
 - Temperature graphs on the Overview: the Temperatures tile now draws each

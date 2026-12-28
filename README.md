@@ -32,8 +32,10 @@ Recorded with demo data. The real pages run smoother than these GIFs.
   chip that always runs at 60 °C shows as normal (green), not as a warning.
 - **Your layout**: the Edit layout button in the top bar lets you move and hide
   the Overview tiles. Each browser keeps its own layout.
-- **Status > Realtime Graphs**: load, bandwidth, wireless (with a suggested
-  2.4 GHz channel), connections and temperature as moving ribbon graphs.
+- **Status > Realtime Graphs**: load, bandwidth, wireless, connections and
+  temperature as moving ribbon graphs.
+- **Status > Channel Analysis**: a suggested channel above the scan, with the
+  reason for it.
 - **Network > SQM QoS**: if SQM is installed and running cake, a live panel
   above its settings shows each direction: current speed against the limit
   you set, and for each traffic class how long packets wait, plus drops and

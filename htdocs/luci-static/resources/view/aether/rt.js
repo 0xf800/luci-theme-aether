@@ -15,7 +15,6 @@ const callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', ex
 const callInfo = rpc.declare({ object: 'system', method: 'info', expect: { '': {} } });
 const callAssoc = rpc.declare({ object: 'iwinfo', method: 'assoclist', params: [ 'device' ], expect: { results: [] } });
 const callSurvey = rpc.declare({ object: 'iwinfo', method: 'survey', params: [ 'device' ], expect: { results: [] } });
-const callScan = rpc.declare({ object: 'iwinfo', method: 'scan', params: [ 'device' ], expect: { results: [] } });
 const callConntrack = rpc.declare({ object: 'luci', method: 'getConntrackList', expect: { result: [] } });
 const callLookup = rpc.declare({ object: 'network.rrdns', method: 'lookup', params: [ 'addrs', 'timeout', 'limit' ], expect: { '': {} } });
 const callSensors = rpc.declare({ object: 'luci.aether', method: 'sensors', expect: { sensors: [] } });
@@ -51,40 +50,10 @@ function card(title, extra, body) {
 	return E('div', { 'class': 'ae-card' }, [ E('div', { 'class': 'ae-label' }, [ E('span', {}, [ title ]), ...extra ]), ...body ]);
 }
 
-/* a small "i" that shows its notes on hover, and stays open when clicked */
-function help(label, notes) {
-	const btn = E('button', {
-		'type': 'button', 'aria-label': label, 'aria-expanded': 'false',
-		'click': (ev) => {
-			const on = btn.getAttribute('aria-expanded') != 'true';
-
-			ev.stopPropagation();
-			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
-
-			if (!on)
-				btn.blur();
-		}
-	}, [ 'i' ]);
-	const shut = () => btn.setAttribute('aria-expanded', 'false');
-
-	document.addEventListener('click', shut);
-	document.addEventListener('keydown', (ev) => { if (ev.key == 'Escape') shut(); });
-
-	return E('span', { 'class': 'ae-help' }, [ btn, E('div', { 'role': 'note', 'click': (ev) => ev.stopPropagation() },
-		notes.flatMap(([ head, text ]) => [ E('strong', {}, [ head ]), E('p', {}, Array.isArray(text) ? text : [ text ]) ])) ]);
-}
+const help = (...a) => lib.help(...a), row = (...a) => lib.row(...a), accessPoints = (...a) => lib.accessPoints(...a);
 
 function box(node) {
 	return E('div', { 'class': 'ae-big', 'style': 'position:relative;min-height:260px' }, [ node ]);
-}
-
-/* a labelled bar; parts are [ percent, colour name ] */
-function row(name, parts, text, pick) {
-	return E(pick ? 'button' : 'div', pick ? { 'type': 'button', 'click': pick } : {}, [
-		E('span', {}, [ name ]),
-		E('div', { 'class': 'ae-bar' }, parts.map((p) => E('i', { 'style': 'width:%.1f%%;background:%s'.format(p[0], lib.css(p[1])) }))),
-		E('em', {}, [ text ])
-	]);
 }
 
 function table(heads, rows, empty) {
@@ -106,35 +75,6 @@ function flow(a, b, dt, wan) {
 
 function findWan(ifaces, devs) {
 	return lib.findWan(ifaces, devs);
-}
-
-function accessPoints(wifi) {
-	const out = [];
-
-	for (const r in wifi)
-		for (const i of (wifi[r].interfaces || []))
-			if (i.ifname)
-				out.push({
-					radio: r, dev: i.ifname, band: wifi[r].config?.band, ssid: i.config?.ssid || i.ifname,
-					mhz: i.iwinfo?.frequency, channel: wifi[r].iwinfo?.channel, htmode: wifi[r].config?.htmode, noise: i.iwinfo?.noise
-				});
-
-	return out;
-}
-
-/* 2.4 GHz channel scores, 0 to 10: fewer and weaker overlapping networks
- * score higher. Only 1, 6 and 11 are offered because they do not overlap.
- * Same method as the owner's WiFi Analyzer. */
-function scoreChannels(nets) {
-	return [ 1, 6, 11 ].map((ch) => {
-		const f = 2407 + ch * 5;
-		const load = nets.reduce((sum, n) => {
-			const overlap = Math.max(0, Math.min(n.hi, f + 10) - Math.max(n.lo, f - 10)) / 20;
-			return sum + overlap * Math.min(1, Math.max(0, (n.signal + 95) / 40));
-		}, 0);
-
-		return { ch, score: 10 / (1 + load / 2), count: nets.filter((n) => n.lo < f + 10 && n.hi > f - 10).length };
-	});
 }
 
 /* ---- the pages ----
@@ -310,82 +250,7 @@ const pages = {
 
 	wireless() {
 		const hists = {}, air = {}, color = {}, cards = E('div', { 'class': 'ae-cards' }), list = E('div', { 'class': 'ae-scroll' });
-		const advice = E('div', { 'class': 'ae-advice' }), seen = {}, radar = E('span');
-		let aps = [], names = {}, prev = null, scanning = false, scanned = 0;
-
-		/* 5 GHz channels 52 to 144 are shared with radar in most countries */
-		const showRadar = () => {
-			const ap = aps.find((x) => x.band == '5g'), w = +(ap?.htmode || '').replace(/\D/g, '') || 20;
-			const ch = +ap?.channel || 0, first = w >= 160 ? (ch < 68 ? 36 : 100) : ch, on = (ch >= 52 && ch <= 144) || (w >= 160 && first == 36);
-
-			radar.textContent = !ch ? '' : on ? ' ' + _('You are using them now (channel %d, %d MHz wide).').format(ch, w) : ' ' + _('You are not using them now.');
-		};
-		const showAdvice = () => showRadar() || advice.replaceChildren(...aps.filter((ap, i) => aps.findIndex((x) => x.band == ap.band) == i).map((ap) => {
-			const band = lib.BANDS[ap.band] || ap.ssid, color = rgb(lib.BAND_RGB[ap.band] || lib.DOWN), pct = air[ap.dev]?.pct;
-			const tile = (big, verdict, why, extra) => E('div', {}, [
-				E('div', { 'class': 'ae-sub' }, [ _('%s, now on %s').format(band, ap.channel) ]),
-				E('div', { 'class': 'ae-pick' }, [ E('b', { 'style': color }, [ big ]), E('span', {}, [ E('strong', {}, [ verdict ]), E('br'), why ]) ]),
-				...extra
-			]);
-
-			if (ap.band != '2g') {
-				if (pct == null)
-					return tile('…', _('Measuring'), _('Watching how busy this channel is.'), []);
-
-				return tile(String(ap.channel), pct < 30 ? _('Stay on %s').format(ap.channel) : pct < 60 ? _('Fine for now') : _('Worth trying another'),
-					_('The air here is %d%% busy.').format(pct), []);
-			}
-
-			const nets = Object.values(seen);
-
-			if (!scanned)
-				return tile('…', _('Scanning'), _('Listening for neighbouring networks.'), []);
-
-			const marks = scoreChannels(nets), best = marks.slice().sort((a, b) => b.score - a.score)[0];
-			const mine = marks.find((m) => m.ch == ap.channel), move = !mine || best.score - mine.score >= 2;
-			const pick = move ? best : mine;
-
-			return tile(String(pick.ch), move ? _('Try channel %d').format(pick.ch) : _('Stay on %s').format(pick.ch),
-				!mine ? _('Channel %s overlaps its neighbours. 1, 6 and 11 do not.').format(ap.channel)
-					: move ? _('It scores %s against %s for where you are.').format(best.score.toFixed(1), mine.score.toFixed(1))
-					: best == mine ? _('It is the clearest of the three.') : _('Channel %d is only slightly clearer, not worth a move.').format(best.ch),
-				[ E('div', { 'class': 'ae-rows' }, marks.map((m) => row((m.ch == ap.channel ? _('Channel %d (now)') : _('Channel %d')).format(m.ch),
-					[ [ m.score * 10, m == pick ? lib.UP : 'slate' ] ], N_(m.count, '%s / 10 • %d network', '%s / 10 • %d networks').format(m.score.toFixed(1), m.count)))) ]);
-		}));
-
-		/* looks at the other channels for a second or two, so not often */
-		const scan = async () => {
-			const ap = aps.find((x) => x.band == '2g');
-
-			if (!ap || scanning || document.hidden)
-				return;
-
-			scanning = true;
-
-			const found = await safe(callScan(ap.dev), []), t = now();
-			const own = [ ...Object.keys(prev?.st || {}), ...Object.keys(names) ].map((m) => m.slice(-8));
-
-			for (const n of found) {
-				const id = n.bssid.toLowerCase(), old = seen[id], side = n.ht_operation?.secondary_channel_offset;
-
-				/* hotspots of our own devices follow our channel: not neighbours */
-				if (n.mhz > 2500 || own.includes(id.slice(-8)))
-					continue;
-
-				seen[id] = {
-					signal: old ? (old.signal + n.signal) / 2 : n.signal, t,
-					lo: n.mhz - (side == 'below' ? 30 : 10), hi: n.mhz + (side == 'above' ? 30 : 10)
-				};
-			}
-
-			for (const id in seen)
-				if (t - seen[id].t > 400)
-					delete seen[id];
-
-			scanned ||= found.length ? t : 0;
-			scanning = false;
-			showAdvice();
-		};
+		let aps = [], names = {}, prev = null;
 
 		const slow = async () => {
 			const [ wifi, hints ] = await Promise.all([ safe(callWireless(), {}), safe(callHints(), {}) ]);
@@ -404,7 +269,6 @@ const pages = {
 						pct: old && c.active_time > old.a ? Math.max(0, Math.min(100, 100 * (c.busy_time - old.b) / (c.active_time - old.a))) : old?.pct
 					};
 			}));
-			showAdvice();
 		};
 		const sample = async () => {
 			if (!aps.length)
@@ -469,19 +333,9 @@ const pages = {
 				.map((m) => ({ key: 'v', rgb: color[m], label: names[m] || m, hist: hists[m] })),
 			format: (v) => v.toFixed(0) + ' dBm',
 			below: [
-				card(_('Suggested channel'), [
-					E('a', { 'href': L.url('admin/network/wireless') }, [ _('change it ›') ]),
-					E('button', { 'type': 'button', 'class': 'ae-motion', 'click': scan }, [ _('Scan again') ]),
-					help(_('About suggested channels'), [
-						[ '2.4 GHz', _('Scored from the networks heard nearby: fewer and weaker ones score higher. Only 1, 6 and 11 are offered because they do not overlap. A move is suggested only when it is clearly better.') ],
-						[ '5 GHz', _('Judged on how busy your current channel is. The radio may refuse to look at other channels while it is in use, so they cannot be compared from here.') ],
-						[ _('Radar (DFS) channels, 5 GHz only'), [ _('Channels 52 to 144 are shared with weather and military radar. The router must listen for at least a minute before using one, and must leave at once if it hears radar, so Wi-Fi can drop briefly. In return they are often the quietest.'), radar ] ],
-						[ _('Your own gadgets'), _('Hotspots from devices on your Wi-Fi, such as a Roku, follow your channel and are not counted.') ]
-					])
-				], [ advice ]),
 				card(_('Devices'), [], [ list ])
 			],
-			every: [ [ scan, 120 ], [ sample, 1 ], [ slow, 5 ] ]
+			every: [ [ sample, 1 ], [ slow, 5 ] ]
 		};
 	},
 

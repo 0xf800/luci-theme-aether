@@ -84,6 +84,8 @@ return baseclass.extend({
 			L.require('aether-dash').catch((e) => console.error('aether-dash', e));
 		else if (page == 'admin/network/sqm')
 			L.require('aether-sqm').catch((e) => console.error('aether-sqm', e));
+		else if (page == 'admin/status/channel_analysis')
+			L.require('aether-channel').catch((e) => console.error('aether-channel', e));
 	},
 
 	renderTabMenu(tree, url, level) {
