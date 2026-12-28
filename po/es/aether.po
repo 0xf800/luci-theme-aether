@@ -222,6 +222,10 @@ msgstr "Conectado"
 msgid "Connection"
 msgstr "Conexión"
 
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Also seen on"
+msgstr "También visto en"
+
 #: root/usr/share/luci/menu.d/luci-theme-aether.json:34
 msgid "Connections"
 msgstr "Conexiones"

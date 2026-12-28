@@ -8,6 +8,10 @@ builds, all from 17 December 2026.
 - The suggested channel moved from Realtime Graphs > Wireless to
   Status > Channel Analysis, next to the scan it goes with. The Wireless graphs
   no longer scan for other networks in the background.
+- The network map stays put when a bonded or teamed machine shows up on more
+  than one port, or a link drops for a second or two. A wired device keeps its
+  place until it has been gone from there for 30 seconds, a port for 15. The
+  device's details list the other ports it was seen on. Reported by oldRaven.
 
 ## 0.6.7
 

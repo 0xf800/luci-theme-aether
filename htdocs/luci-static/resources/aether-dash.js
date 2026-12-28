@@ -16,6 +16,8 @@ const SLOW = 3;          /* seconds between status refreshes; traffic is read ev
 const WINDOW = 45;       /* seconds of traffic in the stream */
 const LAG = 1.25;        /* the stream runs this far behind, so it can glide between samples */
 const FLOOR = 4;         /* bottom of the fixed log scale: 10^4 = 10 kbps */
+const LINK_HOLD = 15;    /* seconds a port stays on the map after its link drops */
+const HOST_HOLD = 30;    /* seconds a wired device keeps its place after it was last seen there */
 const WIRED_MAX = 4;     /* devices drawn behind one port (a switch or VMs) */
 const SVG = 'http://www.w3.org/2000/svg';
 const DOWN = lib.css('cyan'), UP = lib.css('green'), AMBER = lib.css('amber'), ROSE = lib.css('rose');
@@ -233,6 +235,8 @@ return baseclass.extend({
 		this.spots = {};
 		this.phases = {};
 		this.topoKey = null;
+		this.upLinks = {};
+		this.homes = {};
 		this.motion = readMotion();
 		this.tempHists = readTempHists();
 		this.tempCharts = [];
@@ -672,6 +676,7 @@ return baseclass.extend({
 		this.model = { wan, devs, aps, known, table, ifaces, mwan3, leases: leases.dhcp_leases || [], leases6: leases.dhcp6_leases || [] };
 		this.builtin = builtin;
 		this.jacks = jacks;
+		this.model.table = this.settle(table);
 		this.sensors = sensors.map((s) => Object.assign(s, { name: lib.sensorName(s, wifi) }));
 		this.recordTemps(this.sensors);
 		this.showBands();
@@ -1022,6 +1027,60 @@ return baseclass.extend({
 	/* link state of a jack: from the switch if there is one, else the device */
 	jackLink(device) {
 		return this.jacks?.[device] || this.model.devs[device]?.link || {};
+	},
+
+	/* the same for the network map, which rides out a short drop */
+	mapLink(device) {
+		const link = this.jackLink(device);
+
+		return link.carrier ? link : this.upLinks[device]?.link || link;
+	},
+
+	/* A bonded or teamed machine has one MAC that can be learned on several
+	 * ports in turn, and a link that blips takes its devices with it. Keep each
+	 * wired device where it was until it has been gone from there for a while,
+	 * so the map only redraws when something really moved. */
+	settle(table) {
+		const { devs, aps } = this.model, now = performance.now() / 1000;
+		const onAir = new Set(aps.flatMap((ap) => (ap.stations || []).map((st) => st.mac.toLowerCase())));
+		const cable = (dev) => !!devs[dev] && !devs[dev].wireless;
+		const homes = {}, out = {};
+
+		for (const dev in devs) {
+			const link = this.jackLink(dev);
+
+			if (link.carrier)
+				this.upLinks[dev] = { link, at: now };
+			else if (now - this.upLinks[dev]?.at > LINK_HOLD)
+				delete this.upLinks[dev];
+		}
+
+		for (const mac of new Set([ ...Object.keys(this.homes), ...Object.keys(table) ])) {
+			const cur = table[mac], old = this.homes[mac];
+			let ports = Object.fromEntries(Object.entries(old?.ports || {}).filter(([ , at ]) => now - at <= HOST_HOLD));
+
+			if (cur)
+				ports[cur.dev] = now;
+
+			/* joining Wi-Fi, or a port that is really down, moves it at once */
+			const stay = old && ports[old.dev] != null && cable(old.dev) && this.mapLink(old.dev).carrier &&
+				!onAir.has(mac) && (!cur || cable(cur.dev));
+
+			if (!stay && !cur)
+				continue;
+
+			if (!stay)
+				ports = { [cur.dev]: now };
+
+			const dev = stay ? old.dev : cur.dev, ip = cur?.ip || old?.ip;
+
+			homes[mac] = { dev, ip, ports };
+			out[mac] = Object.assign({}, cur, { dev, ip, also: Object.keys(ports).filter((p) => p != dev).sort(L.naturalCompare) });
+		}
+
+		this.homes = homes;
+
+		return out;
 	},
 
 	/* the router's own jacks, WAN first */
@@ -1605,10 +1664,10 @@ return baseclass.extend({
 		const isPort = (d) => d.devtype == 'dsa' || d.devtype == 'ethernet' ||
 			(d.devtype == 'vlan' && (!!this.jacks?.[d.name] || learned.has(d.name)));
 		const out = Object.values(devs).filter((d) =>
-			isPort(d) && !d.wireless && this.jackLink(d.name).carrier &&
+			isPort(d) && !d.wireless && this.mapLink(d.name).carrier &&
 			d.master && d.name != wan?.l3_device && d.name != wanName && !parents.includes(d.name)
 		).sort((a, b) => L.naturalCompare(a.name, b.name)).map((d) => {
-			const speed = this.jackLink(d.name).speed;
+			const speed = this.mapLink(d.name).speed;
 			const rate = speed > 0 ? (speed >= 1000 ? speed / 1000 + ' GbE' : speed + ' M') : _('Connected');
 			const macs = Object.keys(table).filter((m) => table[m].dev == d.name && !own.has(m));
 			const uplink = gwMac && table[gwMac].dev == d.name;
@@ -2032,7 +2091,8 @@ return baseclass.extend({
 					[ _('Since joining'), '↓ %s  ↑ %s'.format(size(st.tx.bytes), size(st.rx.bytes)) ]);
 			}
 			else {
-				rows.push([ _('Connection'), _('cable, %s').format(owner.note) ]);
+				rows.push([ _('Connection'), _('cable, %s').format(owner.note) ],
+					[ _('Also seen on'), this.model.table[host.mac]?.also?.join(', ') ]);
 
 				if (owner.total > 1)
 					rows.push([ _('Traffic'), _('counted for the whole port (%d devices)').format(owner.total) ]);

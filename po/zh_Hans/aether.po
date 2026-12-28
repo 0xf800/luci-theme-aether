@@ -216,6 +216,10 @@ msgstr "已连接"
 msgid "Connection"
 msgstr "连接"
 
+#: htdocs/luci-static/resources/aether-dash.js
+msgid "Also seen on"
+msgstr "也出现在"
+
 #: root/usr/share/luci/menu.d/luci-theme-aether.json:34
 msgid "Connections"
 msgstr "连接"
