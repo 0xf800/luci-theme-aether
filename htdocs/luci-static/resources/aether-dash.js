@@ -306,6 +306,7 @@ return baseclass.extend({
 				this.tempChartToggle.setAttribute('aria-pressed', this.tempChartsOn ? 'true' : 'false');
 				this.tempChartBox.hidden = !this.tempChartsOn;
 				this.tempChartBox.style.display = this.tempChartsOn ? 'grid' : 'none';
+				this.showTempTools();
 				if (this.tempChartsOn) {
 					this.syncTempChartHeight();
 					this.drawTempCharts(true);
@@ -365,6 +366,7 @@ return baseclass.extend({
 		this.updateTempWinMenu();
 		if (!this.tempChartsOn)
 			this.tempChartBox.style.display = 'none';
+		this.showTempTools();
 
 		document.addEventListener('click', (ev) => {
 			if (this.tempWinMenuOpen && !this.tempWinWrap.contains(ev.target))
@@ -1149,6 +1151,12 @@ return baseclass.extend({
 				dot.setAttribute('cy', (60 + 34 * (out > 0 ? p[key] : 1 - p[key])).toFixed(1));
 			}
 		}
+	},
+
+	/* layout and time span only matter while the graphs are shown */
+	showTempTools() {
+		this.tempModeToggle.style.display = this.tempChartsOn ? '' : 'none';
+		this.tempWinWrap.style.display = this.tempChartsOn ? 'inline-flex' : 'none';
 	},
 
 	setTempWinMenu(open) {

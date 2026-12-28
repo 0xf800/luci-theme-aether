@@ -3,6 +3,13 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.7
+
+- Temperature graphs on the Overview: the Temperatures tile now draws each
+  sensor's history, together in one graph or separately, over 3 minutes to 3
+  hours. Click "Hide graphs" if you don't want them; your choice is
+  remembered. By Payti (#15).
+
 ## 0.6.6
 
 - Internet speed and totals are now right when the WAN runs on a VLAN or PPPoE
