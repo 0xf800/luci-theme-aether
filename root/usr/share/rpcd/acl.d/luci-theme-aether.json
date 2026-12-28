@@ -3,6 +3,9 @@
 		"description": "Grant read access to the Aether overview counters",
 		"read": {
 			"file": {
+				"/etc/board.json": [
+					"read"
+				],
 				"/proc/stat": [
 					"read"
 				],
@@ -27,7 +30,8 @@
 				],
 				"luci": [
 					"getBuiltinEthernetPorts",
-					"getConntrackList"
+					"getConntrackList",
+					"getSwconfigPortState"
 				],
 				"luci.aether": [
 					"hosts",

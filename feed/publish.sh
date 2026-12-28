@@ -36,6 +36,12 @@ cp "$PUB" "$P/feed/setup.sh" "$P/feed/index.html" "$W/"
 touch "$W/.nojekyll"
 (cd "$W" && "$APK" mkndx --allow-untrusted --sign-key "$KEY" --output packages.adb ./*.apk)
 
+# owut and Attended Sysupgrade look package versions up in index.json, next to
+# packages.adb: the newest version of each package, by name
+(cd "$W" && ls ./*.apk | sort -V | sed -nE 's|^\./(.+)-([0-9][^-]*-r[0-9]+)\.apk$|\1 \2|p' |
+	jq -Rn '{version: 2, architecture: "noarch", packages: ([inputs | split(" ") | {(.[0]): .[1]}] | add)}' > index.json)
+jq -e '.packages["luci-theme-aether"]' "$W/index.json" >/dev/null
+
 # check it the way a router does: only our public key, nothing untrusted
 mkdir "$W/.keys"
 cp "$PUB" "$W/.keys/"

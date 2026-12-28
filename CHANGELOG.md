@@ -3,6 +3,24 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.6
+
+- Internet speed and totals are now right when the WAN runs on a VLAN or PPPoE
+  with hardware offloading, where they used to sit near zero. By Payti (#10).
+- With two internet connections, the Overview follows the one in use: it skips
+  a link that is down and prefers the lowest metric, or asks mwan3 if you have
+  it. By Payti (#10).
+- Older routers with a swconfig switch (such as the GL-MT300N-V2): the Ports
+  tile shows the real state of each jack instead of always connected, and
+  their wired devices now appear on the network map. By roblad (#17), who also
+  reported both (#16, #18).
+- Fiber (SFP) modules get a proper name on the temperature displays instead of
+  just "temperature". By Payti (#13).
+- New Polish translation: `luci-i18n-aether-pl`. By Payti (#12).
+- Simplified Chinese translation completed. By ntbowen (#9).
+- The package feed now works with owut and Attended Sysupgrade. Reported by
+  roblad.
+
 ## 0.6.5
 
 - Live queues on the SQM QoS page. With SQM running cake, a panel above the

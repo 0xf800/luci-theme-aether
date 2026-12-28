@@ -29,6 +29,7 @@ const callAssoc = rpc.declare({ object: 'iwinfo', method: 'assoclist', params: [
 
 const callSurvey = rpc.declare({ object: 'iwinfo', method: 'survey', params: [ 'device' ], expect: { results: [] } });
 const callPorts = rpc.declare({ object: 'luci', method: 'getBuiltinEthernetPorts', expect: { result: [] } });
+const callSwitch = rpc.declare({ object: 'luci', method: 'getSwconfigPortState', params: [ 'switch' ], expect: { result: [] } });
 const callSensors = rpc.declare({ object: 'luci.aether', method: 'sensors', expect: { sensors: [] } });
 const callHints = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
 const callHosts = rpc.declare({ object: 'luci.aether', method: 'hosts', expect: { hosts: {} } });
@@ -392,7 +393,7 @@ return baseclass.extend({
 
 	async tick() {
 		const safe = (p, d) => L.resolveDefault(p, d);
-		const [ devs, wifi, ifaces, info, leases, hints, table, builtin, sensors, stat, count, max, temp, , wg, mwan3 ] = await Promise.all([
+		const [ devs, wifi, ifaces, info, leases, hints, table, builtin, sensors, stat, count, max, temp, , wg, mwan3, jacks ] = await Promise.all([
 			safe(callDevices(), {}), safe(callWireless(), {}), safe(callIfaces(), []),
 			safe(callInfo(), {}), safe(callLeases(), {}),
 			safe(callHints(), {}), safe(callHosts(), {}),
@@ -403,7 +404,8 @@ return baseclass.extend({
 			safe(fs.trimmed('/sys/devices/virtual/thermal/thermal_zone0/temp'), ''),
 			safe(uci.load('dhcp'), null),
 			safe(callWg(), {}),
-			safe(callMwan3(), {})
+			safe(callMwan3(), {}),
+			safe(this.readSwitch(), {})
 		]);
 		const aps = [];
 
@@ -476,6 +478,7 @@ return baseclass.extend({
 
 		this.model = { wan, devs, aps, known, table, ifaces, mwan3, leases: leases.dhcp_leases || [], leases6: leases.dhcp6_leases || [] };
 		this.builtin = builtin;
+		this.jacks = jacks;
 		this.sensors = sensors.map((s) => Object.assign(s, { name: lib.sensorName(s, wifi) }));
 		this.showBands();
 		this.showPorts();
@@ -789,19 +792,57 @@ return baseclass.extend({
 		}
 	},
 
+	/* Older routers with a swconfig switch show their jacks as VLANs (eth0.1),
+	 * which copy the carrier of the CPU port and so always look connected. The
+	 * switch knows the real link; board.json says which jacks a VLAN covers. */
+	async readSwitch() {
+		if (!this.switches) {
+			const board = JSON.parse(await L.resolveDefault(fs.read('/etc/board.json'), '') || '{}');
+
+			this.switches = Object.entries(board.switch || {}).map(([ name, sw ]) => {
+				const cpu = (sw.ports || []).filter((p) => p.device).map((p) => p.num);
+
+				return { name, roles: (sw.roles || []).filter((r) => r.device).map((r) => ({
+					device: r.device,
+					ports: String(r.ports || '').split(/\s+/).filter((p) => /^\d+$/.test(p)).map(Number).filter((p) => !cpu.includes(p))
+				})) };
+			});
+		}
+
+		const out = {};
+
+		await Promise.all(this.switches.map(async (sw) => {
+			const state = await L.resolveDefault(callSwitch(sw.name), []);
+
+			for (const r of sw.roles) {
+				const ports = state.filter((p) => r.ports.includes(p.port)), on = ports.filter((p) => p.link);
+
+				if (ports.length)
+					out[r.device] = { carrier: on.length > 0, speed: Math.max(0, ...on.map((p) => p.speed || 0)), duplex: on.length && !on.some((p) => p.duplex) ? 'half' : 'full' };
+			}
+		}));
+
+		return out;
+	},
+
+	/* link state of a jack: from the switch if there is one, else the device */
+	jackLink(device) {
+		return this.jacks?.[device] || this.model.devs[device]?.link || {};
+	},
+
 	/* the router's own jacks, WAN first */
 	showPorts() {
 		const { devs, wan } = this.model, wanName = this.wanDev(wan, devs);
 		const list = this.builtin.filter((p) => devs[p.device])
 			.sort((a, b) => (b.role == 'wan') - (a.role == 'wan') || L.naturalCompare(a.device, b.device));
-		const key = JSON.stringify([ wanName, list.map((p) => [ p.device, devs[p.device].link?.carrier, devs[p.device].link?.speed ]) ]);
+		const key = JSON.stringify([ wanName, list.map((p) => [ p.device, this.jackLink(p.device).carrier, this.jackLink(p.device).speed ]) ]);
 
 		if (key == this.portKey)
 			return;
 
 		this.portKey = key;
 		this.ports = list.map((p) => {
-			const up = !!devs[p.device].link?.carrier, speed = devs[p.device].link?.speed || 0;
+			const link = this.jackLink(p.device), up = !!link.carrier, speed = link.speed || 0;
 			const color = !up ? 'var(--ae-jack-off)' : speed >= 2500 ? DOWN : speed >= 1000 ? UP : AMBER;
 			const isWan = p.device == wanName || p.device == wan?.l3_device;
 			const pic = svg('svg', { viewBox: '0 0 80 98', 'aria-hidden': 'true' });
@@ -827,7 +868,7 @@ return baseclass.extend({
 			const back = pic.appendChild(svg('circle', { cx: 42, r: 2.4, fill: isWan ? DOWN : UP, opacity: 0 }));
 			const num = E('small', {}, [ up ? '' : _('no link') ]);
 			const tip = E('div', { 'class': 'ae-tip', 'role': 'tooltip' });
-			const name = p.role == 'wan' ? 'WAN' : p.device.replace(/^lan(\d+)$/, 'LAN $1');
+			const name = p.role == 'wan' ? 'WAN' : p.role == 'lan' && this.jacks?.[p.device] ? 'LAN' : p.device.replace(/^lan(\d+)$/, 'LAN $1');
 
 			return {
 				id: isWan ? 'net' : 'dev:' + p.device, device: p.device, name, tip, up, led, down, back, num, phase: 0, a: 0, b: 0,
@@ -855,7 +896,7 @@ return baseclass.extend({
 
 	/* technical details of one jack, shown while it is hovered or focused */
 	portTip(device) {
-		const p = this.ports.find((x) => x.device == device), d = this.model.devs[device];
+		const p = this.ports.find((x) => x.device == device), d = this.model.devs[device], link = this.jackLink(device);
 
 		if (!p || !d)
 			return;
@@ -866,7 +907,7 @@ return baseclass.extend({
 		const rows = [
 			[ _('Interface'), d.master ? _('%s in %s').format(device, d.master) : device ],
 			[ _('Networks'), nets.join(', ') || _('none') ],
-			[ _('Link'), p.up ? (d.link?.duplex == 'half' ? _('%s Mbit/s, half duplex') : _('%s Mbit/s, full duplex')).format(d.link?.speed > 0 ? d.link.speed : '?') : _('down', 'link') ],
+			[ _('Link'), p.up ? (link.duplex == 'half' ? _('%s Mbit/s, half duplex') : _('%s Mbit/s, full duplex')).format(link.speed > 0 ? link.speed : '?') : _('down', 'link') ],
 			[ 'MAC', (d.mac || '').toUpperCase() ],
 			[ 'MTU', d.mtu ],
 			[ _('Received'), _('%s (%s packets)').format(size(s.rx_bytes), num(s.rx_packets)) ],
@@ -1067,17 +1108,23 @@ return baseclass.extend({
 		const gwMac = nexthop && Object.keys(table).find((m) => table[m].ip == nexthop);
 
 		const wanName = this.wanDev(wan, devs);
+		/* a VLAN in the bridge counts as a port when it is a switch jack with a
+		 * link, or when devices were learned on it */
+		const learned = new Set(Object.keys(table).filter((m) => !own.has(m)).map((m) => table[m].dev));
+		const isPort = (d) => d.devtype == 'dsa' || d.devtype == 'ethernet' ||
+			(d.devtype == 'vlan' && (!!this.jacks?.[d.name] || learned.has(d.name)));
 		const out = Object.values(devs).filter((d) =>
-			(d.devtype == 'dsa' || d.devtype == 'ethernet') && !d.wireless && d.link?.carrier &&
+			isPort(d) && !d.wireless && this.jackLink(d.name).carrier &&
 			d.master && d.name != wan?.l3_device && d.name != wanName && !parents.includes(d.name)
 		).sort((a, b) => L.naturalCompare(a.name, b.name)).map((d) => {
-			const rate = d.link.speed > 0 ? (d.link.speed >= 1000 ? d.link.speed / 1000 + ' GbE' : d.link.speed + ' M') : _('Connected');
+			const speed = this.jackLink(d.name).speed;
+			const rate = speed > 0 ? (speed >= 1000 ? speed / 1000 + ' GbE' : speed + ' M') : _('Connected');
 			const macs = Object.keys(table).filter((m) => table[m].dev == d.name && !own.has(m));
 			const uplink = gwMac && table[gwMac].dev == d.name;
 			const hosts = (uplink ? [ gwMac ] : macs).map((m) => person(m, { wired: true })).sort(byName);
 
 			return {
-				id: 'dev:' + d.name, dev: d.name, name: d.name, wired: true, speed: d.link.speed, uplink,
+				id: 'dev:' + d.name, dev: d.name, name: d.name, wired: true, speed, uplink,
 				note: uplink ? _('%s uplink').format(rate) : rate,
 				upstream: uplink ? Math.max(0, macs.length - 1) : 0,
 				total: hosts.length, all: hosts, hosts: hosts.slice(0, WIRED_MAX)
