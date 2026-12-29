@@ -1478,3 +1478,30 @@ msgstr "已过滤 ACK：%s"
 
 msgid "Delay is how long packets wait in the queue. Green is under cake's target."
 msgstr "延迟表示数据包在队列中等待的时间。绿色表示低于 cake 的目标值。"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Bridge"
+msgstr "网桥"
+
+msgid "Click + Add to monitor an interface"
+msgstr "点击 + 添加 以监视接口"
+
+msgid "Connector"
+msgstr "连接器"
+
+msgid "Interfaces"
+msgstr "接口"
+
+msgid "Module"
+msgstr "模块"
+
+msgid "Protocol"
+msgstr "协议"
+
+msgid "Select interfaces to monitor (saved in this browser)"
+msgstr "选择要监视的接口（保存在此浏览器中）"
+
+msgid "offline"
+msgstr "离线"

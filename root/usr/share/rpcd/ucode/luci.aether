@@ -166,7 +166,7 @@ const methods = {
 									(length(raw) > 6 && (ord(raw, 6) & 0x08) != 0) ||
 									(length(raw) > 8 && (ord(raw, 8) & 0x04) != 0) ||
 									ext == 0x0b || ext == 0x0c || ext == 0x0d ||
-									ext == 0x16 || ext == 0x1c || ext == 0x1e || ext == 0x1f
+									ext == 0x16 || ext == 0x1c || ext == 0x1d || ext == 0x1e
 								));
 						}
 					}
@@ -181,11 +181,11 @@ const methods = {
 
 						pt.close();
 
-						const mc = match(txt, /Connector\s*:\s*0x([0-9a-fA-F]+)(?:\s*\(([^)]+)\))?/);
+						const mc = match(txt, /Connector\s*:\s*0x([0-9a-fA-F]+)(\s*\(([^)]+)\))?/);
 
 						if (mc) {
 							conn = hex(mc[1]);
-							label = clean(mc[2]);
+							label = clean(mc[3]);
 							copper = (conn == 0x21 || conn == 0x22) ||
 								((conn == 0x00 || conn == 0x23) && !!match(txt, /1000BASE-T|10GBASE-T|2\.5GBASE-T|5GBASE-T|Copper|Passive Cable/i));
 						}

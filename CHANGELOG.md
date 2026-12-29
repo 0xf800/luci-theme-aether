@@ -3,6 +3,16 @@
 0.5.0-r2 is the first public release. The versions before it were development
 builds, all from 17 December 2026.
 
+## 0.6.9
+
+- Fiber SFP ports are drawn as fiber in the Ports tile, with an SC or LC plug
+  depending on the module. Copper modules keep the copper jack. Hover a port to
+  see the module and connector. Reading the module needs the ethtool package;
+  without it, ports named sfp still get the fiber look. By Payti (#11).
+- New Interfaces tile for the Overview, off by default: live traffic for the
+  LTE, VPN, USB, VLAN or other interfaces you pick. Turn it on from Edit layout
+  with "+ Interfaces". By Payti (#14).
+
 ## 0.6.8
 
 - The suggested channel moved from Realtime Graphs > Wireless to

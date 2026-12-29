@@ -1486,3 +1486,30 @@ msgstr "ACK filtrados: %s"
 
 msgid "Delay is how long packets wait in the queue. Green is under cake's target."
 msgstr "El retardo es cuánto esperan los paquetes en la cola. Verde es por debajo del objetivo de cake."
+
+msgid "Add"
+msgstr "Añadir"
+
+msgid "Bridge"
+msgstr "Puente"
+
+msgid "Click + Add to monitor an interface"
+msgstr "Pulsa + Añadir para supervisar una interfaz"
+
+msgid "Connector"
+msgstr "Conector"
+
+msgid "Interfaces"
+msgstr "Interfaces"
+
+msgid "Module"
+msgstr "Módulo"
+
+msgid "Protocol"
+msgstr "Protocolo"
+
+msgid "Select interfaces to monitor (saved in this browser)"
+msgstr "Elige las interfaces que quieres supervisar (se guarda en este navegador)"
+
+msgid "offline"
+msgstr "sin conexión"

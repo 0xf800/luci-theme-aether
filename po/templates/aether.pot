@@ -1505,3 +1505,30 @@ msgstr ""
 
 msgid "Delay is how long packets wait in the queue. Green is under cake's target."
 msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Bridge"
+msgstr ""
+
+msgid "Click + Add to monitor an interface"
+msgstr ""
+
+msgid "Connector"
+msgstr ""
+
+msgid "Interfaces"
+msgstr ""
+
+msgid "Module"
+msgstr ""
+
+msgid "Protocol"
+msgstr ""
+
+msgid "Select interfaces to monitor (saved in this browser)"
+msgstr ""
+
+msgid "offline"
+msgstr ""

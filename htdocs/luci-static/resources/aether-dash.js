@@ -224,12 +224,15 @@ function card(title) {
 	};
 }
 
-
 /* interface kind detection for custom SVG icons in the Interfaces tile */
 function ifaceKind(iface, devName, dev, sfp) {
 	const proto = (iface?.proto || '').toLowerCase();
 	const name = (iface?.interface || devName || '').toLowerCase();
 	const dname = (devName || '').toLowerCase();
+
+	/* a copper module keeps the copper jack, as in the Ports tile */
+	if (sfp?.[devName]?.copper)
+		return 'ethernet';
 
 	if (sfp?.[devName] || /^sfp/i.test(dname) || /fibre|fiber|sfp/i.test(dev?.link?.port || ''))
 		return 'sfp';
@@ -1501,7 +1504,7 @@ return baseclass.extend({
 			const mwanOff = [ 'offline', 'disconnecting', 'connecting' ].includes(mwanStatus);
 			const kind = ifaceKind(i, devName || statDev, dev, this.sfp);
 			const up = !!i.up && (!dev?.link || dev.link.carrier !== false);
-			const isUpstream = [ 'wwan', 'vpn', 'usb', 'sfp' ].includes(kind) || (i.route || []).some((r) => r.mask == 0);
+			const isUpstream = [ 'wwan', 'vpn', 'usb' ].includes(kind) || (i.route || []).some((r) => r.mask == 0);
 
 			if (devName)
 				usedDevs.add(devName);
@@ -1530,7 +1533,7 @@ return baseclass.extend({
 			const dev = devs[dname];
 			const kind = ifaceKind(null, dname, dev, this.sfp);
 			const up = dev.up !== false && (!dev.link || dev.link.carrier !== false);
-			const isUpstream = [ 'wwan', 'vpn', 'usb', 'sfp' ].includes(kind);
+			const isUpstream = [ 'wwan', 'vpn', 'usb' ].includes(kind) || dname == this.wanDev();
 
 			list.push({
 				key: 'dev:' + dname,
