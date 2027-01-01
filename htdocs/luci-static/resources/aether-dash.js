@@ -1480,7 +1480,7 @@ return baseclass.extend({
 				: p.role == 'wan' ? 'WAN' : p.role == 'lan' && this.jacks?.[p.device] ? 'LAN' : p.device.replace(/^lan(\d+)$/, 'LAN $1');
 
 			return {
-				id, device: p.device, name, tip, up, led, down, back, num, phase: 0, a: 0, b: 0,
+				id, device: p.device, name, isUpstream: isWan, tip, up, led, down, back, num, phase: 0, a: 0, b: 0,
 				node: E('button', {
 					'type': 'button',
 					'class': up ? 'up' : '',
