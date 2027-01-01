@@ -47,6 +47,9 @@ const callMwan3 = rpc.declare({ object: 'mwan3', method: 'status', expect: { '':
 const VPN_PROTO = { wireguard: 'WireGuard', openvpn: 'OpenVPN', vpnc: 'Cisco VPN', openconnect: 'OpenConnect', pptp: 'PPTP', l2tp: 'L2TP', sstp: 'SSTP', gre: 'GRE', gretap: 'GRE' };
 const VPN_DEV = [ [ /^wg/, 'WireGuard' ], [ /^tailscale/, 'Tailscale' ], [ /^zt/, 'ZeroTier' ], [ /^(ipsec|vti|xfrm)/, 'IPsec' ], [ /^(tun|tap)/, 'OpenVPN' ] ];
 
+/* private or carrier-NAT: a WAN behind another router, whose public address is not known here */
+const PRIVATE = /^(10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./;
+
 /* selectable recording spans for inline temperature charts (seconds, label) */
 const TEMP_WINDOWS = [
 	[ 10800, '3h' ],
@@ -2907,7 +2910,7 @@ return baseclass.extend({
 			rows = id == 'gw'
 				? [ [ _('LAN address'), v4(lan) ], [ _('Wi-Fi clients'), String(aps.reduce((n, a) => n + a.stations.length, 0)) ], [ _('Speed shown'), _('Internet traffic') ] ]
 				: !up && uplinks.length > 1 ? uplinks.map((u) => [ u.iface.interface, [ u.dev, v4(u.iface) ].filter(Boolean).join(' • ') ])
-				: [ [ _('Public IP'), v4(wan) ], [ 'IPv6', a6?.address ], [ _('IPv6 prefix'), p6 ? p6.address + '/' + p6.mask : null ], [ _('Gateway'), wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
+				: [ [ PRIVATE.test(v4(wan)) ? 'IP' : _('Public IP'), v4(wan) ], [ 'IPv6', a6?.address ], [ _('IPv6 prefix'), p6 ? p6.address + '/' + p6.mask : null ], [ _('Gateway'), wan?.route?.find((r) => r.mask == 0)?.nexthop ], [ 'DNS', (wan?.['dns-server'] || []).join(', ') ],
 					[ _('Connected'), wan ? '%t'.format(wan.uptime) : null ],
 					[ _('Link'), d?.link?.speed > 0 ? (d.link.speed >= 1000 ? d.link.speed / 1000 + ' Gbps' : d.link.speed + ' Mbps') : null ],
 					[ _('Total'), d?.stats ? '↓ %s  ↑ %s'.format(size(d.stats.rx_bytes), size(d.stats.tx_bytes)) : null ] ];
